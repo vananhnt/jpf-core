@@ -2852,8 +2852,38 @@ public class ThreadInfo extends InfoObject
       if ((handlerFrame == null) && frame.isFirewall()) {
         // this method should not let exceptionHandlers pass into lower level stack frames
         // (e.g. for <clinit>, or hidden direct calls)
-        // <2do> if this is a <clinit>, we should probably turn into an
-        // ExceptionInInitializerError first
+
+        // A <clinit> is the one firewall the JVM spec does let through: JLS 12.4.2
+        // says an initializer completing abruptly with a non-Error throwable E is
+        // reported to the *triggering* code as an ExceptionInInitializerError with E
+        // as its cause, and an Error propagates unchanged.  Treating <clinit> like
+        // any other firewall instead made every failing static initializer an
+        // immediately uncaught exception, no matter how the triggering code guarded
+        // the call -- so an app whose bootstrap wraps its own init in
+        // `catch (Throwable)` still lost the whole entrypoint to one bad <clinit> in
+        // a third-party library.  Convert and keep walking, exactly the way the
+        // isReflection() case above turns an exception into an
+        // InvocationTargetException and lets lower frames handle it.
+        //
+        // Nested initializers fall out correctly: the inner <clinit> escapes wrapped,
+        // and the resulting ExceptionInInitializerError *is* an Error, so an
+        // enclosing <clinit> re-throws it unchanged rather than double-wrapping.
+        //
+        // Every other firewall (hidden direct calls, the entrypoint's own run())
+        // keeps the original behaviour -- that is what makes a genuinely uncaught
+        // exception terminate the path.
+        MethodInfo fmi = frame.getMethodInfo();
+        if ((fmi != null) && fmi.isClinit()) {
+          if (!ciException.isInstanceOf("java.lang.Error")) {
+            ciException = ClassInfo.getInitializedSystemClassInfo("java.lang.ExceptionInInitializerError", this);
+            exceptionObjRef = createException(ciException, exceptionName, exceptionObjRef);
+            exceptionName = ciException.getName();
+            eiException = heap.get(exceptionObjRef);
+            pendingException = new ExceptionInfo(this, eiException);
+          }
+          continue;   // let the frames below the initializer see it
+        }
+
         unwindTo(frame);
         //NoUncaughtExceptionsProperty.setExceptionInfo(pendingException);
         throw new UncaughtException(this, exceptionObjRef);

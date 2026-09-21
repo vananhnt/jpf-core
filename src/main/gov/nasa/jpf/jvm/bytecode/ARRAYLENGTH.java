@@ -61,6 +61,32 @@ public class ARRAYLENGTH extends Instruction implements JVMInstruction {
     }
 
     ElementInfo ei = ti.getElementInfo(arrayRef);
+    if (ei == null){
+      // A non-null reference that the heap does not know is not a program the
+      // VM can keep executing, but it is also not a reason to lose the run.
+      // Without this guard the NPE propagated out of execute() and killed the
+      // whole JPF process -- no verdict, no error report, no output file past
+      // the search-started banner:
+      //
+      //     java.lang.NullPointerException
+      //       at gov.nasa.jpf.jvm.bytecode.ARRAYLENGTH.execute(ARRAYLENGTH.java:64)
+      //       at gov.nasa.jpf.vm.ThreadInfo.executeInstruction
+      //       ...
+      //       at gov.nasa.jpf.tool.RunJPF.main
+      //
+      // One such reference cost an entire APK: all 8 entrypoints of the
+      // bench_hybridSE sample 416ef130 (SparkCat) died this way, each one
+      // immediately after JPF reported a batch of orphan sun.misc.Unsafe peer
+      // methods -- Play-Services code reaching for field offsets the peer does
+      // not implement, which hands back an int that is not a live object.
+      //
+      // Raising it as an app-level NPE instead puts the failure where the rest
+      // of the VM already puts a bad array reference (see the NULL case above),
+      // so the path is reported, the search backtracks, and the other paths of
+      // that entrypoint still run.
+      return ti.createAndThrowException("java.lang.NullPointerException",
+                                        "array length of a reference the heap does not know: " + arrayRef);
+    }
     frame.push(ei.arrayLength(), false);
 
     return getNext(ti);
