@@ -282,12 +282,17 @@ public final class Class<T> implements Serializable, GenericDeclaration, Type, A
     throw new UnsupportedOperationException();
   }
   
+  // JPF does not model generic type reflection, so resolve the generic
+  // superclass/interfaces to their raw forms (a Class implements
+  // java.lang.reflect.Type).  This is the correct answer for every non-generic
+  // declaration and lets reflective serializers such as Gson walk the class
+  // hierarchy under JPF instead of hitting UnsupportedOperationException.
   public Type getGenericSuperclass() {
-    throw new UnsupportedOperationException();
+    return getSuperclass();
   }
-  
+
   public Type[] getGenericInterfaces() {
-    throw new UnsupportedOperationException();
+    return getInterfaces();
   }
 
   public Object[] getSigners() {

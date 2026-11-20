@@ -78,7 +78,24 @@ public class JPF_java_lang_reflect_Field extends NativePeer {
 
     return ci.getClassObjectRef();
   }
-  
+
+  // getGenericType() resolves to the raw field type (a Class object, which
+  // implements java.lang.reflect.Type).  JPF does not model generic type
+  // reflection, and the raw type is the correct result for every non-generic
+  // field -- enough for reflective serializers like Gson to run under JPF.
+  @MJI
+  public int getGenericType____Ljava_lang_reflect_Type_2 (MJIEnv env, int objRef) {
+    ThreadInfo ti = env.getThreadInfo();
+    FieldInfo fi = getFieldInfo(env, objRef);
+
+    ClassInfo ci = fi.getTypeClassInfo();
+    if (!ci.isRegistered()) {
+      ci.registerClass(ti);
+    }
+
+    return ci.getClassObjectRef();
+  }
+
   @MJI
   public int getModifiers____I (MJIEnv env, int objRef){
     FieldInfo fi = getFieldInfo(env, objRef);

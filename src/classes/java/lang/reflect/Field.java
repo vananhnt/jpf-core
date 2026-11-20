@@ -53,7 +53,14 @@ public final class Field extends AccessibleObject implements Member {
   public native void setDouble (Object o, double v) throws IllegalAccessException;
 
   public native Class<?> getType ();
-  
+
+  // Reflective generic type. The model resolves it to the raw field type (a
+  // Class, which implements java.lang.reflect.Type), which is the correct answer
+  // for every non-generic field and is all that reflective serializers such as
+  // Gson need to pick a type adapter. Added so Gson.toJson() runs under JPF
+  // instead of dying with NoSuchMethodError on Field.getGenericType().
+  public native java.lang.reflect.Type getGenericType ();
+
   public native Object get (Object o) throws IllegalAccessException;
     
   public native void set (Object o, Object v) throws IllegalArgumentException, IllegalAccessException;
