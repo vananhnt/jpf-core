@@ -104,6 +104,10 @@ public abstract class StackFrame implements Cloneable {
   protected MethodInfo mi;          // which method is executed in this frame
 
   static final int[] EMPTY_ARRAY = new int[0];
+
+  // Extra operand slots beyond a method's declared max_stack.  See the main
+  // constructor for why SPF needs this; sized generously since a slot is one int.
+  static final int OPERAND_HEADROOM = 8;
   static final FixedBitSet EMPTY_BITSET = new BitSet64();
 
   protected StackFrame (MethodInfo callee, int nLocals, int nOperands){
@@ -115,7 +119,16 @@ public abstract class StackFrame implements Cloneable {
 
     int nSlots = nLocals + nOperands;
     if (nSlots > 0){
-      slots = new int[nLocals + nOperands];
+      // Operand-stack headroom.  A method's max_stack (from the class file, and
+      // confirmed correct by ASM for the concrete semantics) bounds the *concrete*
+      // operand depth, but Symbolic PathFinder's bytecode handlers can transiently
+      // push past it -- a real sample (Sturnus msrv.onStartCommand, max_stack=8)
+      // overflowed by one slot building a native call's arguments and died inside
+      // the VM (StackFrame.pushRef <- LDC.execute, ArrayIndexOutOfBoundsException).
+      // The margin is applied uniformly so every frame of a method keeps the same
+      // slots length; hash()/equals() bound by `top`, so the unused tail is
+      // transparent to state matching.
+      slots = new int[nLocals + nOperands + OPERAND_HEADROOM];
       isRef = createReferenceMap(slots.length);
     } else {
       // NativeStackFrames don't use locals or operands, but we
